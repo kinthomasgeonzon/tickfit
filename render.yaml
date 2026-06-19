@@ -1,0 +1,68 @@
+# Render Blueprint (Infrastructure as Code) — TickFit, AIDD Phase 5.
+# Defines: Postgres DB + backend web service (BFF) + frontend static site.
+#
+# NOTE on monorepo paths: Render auto-detects a Blueprint only at the connected
+# repo's ROOT. This repo (framgia/sph-aidd-training) is a shared training repo, so
+# `rootDir` below is set relative to the repo root. If applying this Blueprint via
+# the dashboard, copy it to the repo root first; if creating services via the Render
+# API, pass these same rootDir / build / start values directly.
+
+databases:
+  - name: tickfit-db
+    plan: free
+    databaseName: tickfit
+    postgresMajorVersion: "16"
+
+services:
+  # --- Backend BFF (Node/Express + Prisma) -------------------------------------
+  - type: web
+    name: tickfit-bff
+    runtime: node
+    plan: free
+    rootDir: backend-bff
+    # --include=dev so TypeScript + Prisma CLI are available for the build step.
+    buildCommand: npm install --include=dev && npm run build
+    # start:prod runs `prisma db push` (sync schema to Postgres) then node dist/server.js
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tickfit-db
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: ACCESS_TOKEN_TTL
+        value: 15m
+      - key: REFRESH_TOKEN_TTL
+        value: 7d
+      - key: BCRYPT_COST
+        value: "12"
+      - key: COOLDOWN_MIN
+        value: "60"
+      # Set to the deployed frontend URL after first deploy (or paste it here and
+      # redeploy). Cross-site cookie + CORS depend on this being exact.
+      - key: CORS_ORIGIN
+        sync: false
+
+  # --- Frontend PWA (Vite static build) ----------------------------------------
+  - type: web
+    name: tickfit-frontend
+    runtime: static
+    rootDir: frontend-app
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      # Set to the deployed BFF URL (https://tickfit-bff.onrender.com) so the build
+      # points the API client at the backend. Build-time var (VITE_ prefix).
+      - key: VITE_API_BASE_URL
+        sync: false
+    routes:
+      # SPA fallback: serve index.html for client-side routes.
+      - type: rewrite
+        source: /*
+        destination: /index.html

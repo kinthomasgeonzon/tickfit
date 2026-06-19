@@ -1,0 +1,35 @@
+// Prisma schema for the TickFit auth BFF (spec.md §5 User; issues.md 1-BFF DB schema).
+// Provider: PostgreSQL (Render Postgres in deployed envs). DATABASE_URL holds the
+// connection string — a `postgresql://...` URL in prod, set via Render env var.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  progress     Progress?
+
+  @@map("users")
+}
+
+// One row per user: today's exercise progress + streak (TickFit core loop).
+model Progress {
+  userId          String    @id @map("user_id")
+  day             String // YYYY-MM-DD the counters apply to
+  completedToday  Int       @default(0) @map("completed_today")
+  lastCompletedAt DateTime? @map("last_completed_at")
+  streak          Int       @default(0)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("progress")
+}

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "tickfit-db": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-server-sqlite-npx",
+        "backend-bff/data/tickfit.db"
+      ]
+    }
+  }
+}
